@@ -266,3 +266,42 @@
                 ;; Window not in tree — fall through to default behavior.
                 (call-next-method))))
         (call-next-method))))
+
+(defmethod sync-frame-windows :around ((group tile-group) frame)
+  "For dynamic frames: drive geometry on every window in the BSP tree
+   instead of just the frame-window. For non-dynamic frames: fall through."
+  (if (dtf-frame-dynamic-p group frame)
+      (let* ((state (dtf-state-for-frame group frame))
+             (placements (dtf-layout (dtf-state-tree state)
+                                     (frame-display-x group frame)
+                                     (frame-display-y group frame)
+                                     (frame-display-width group frame)
+                                     (frame-display-height group frame))))
+        (dolist (placement placements)
+          (let ((win (first placement)))
+            (when win
+              ;; Ensure visible (not iconic) so multi-window-per-frame works.
+              (when (window-hidden-p win)
+                (unhide-window win))
+              (maximize-window win)))))
+      (call-next-method)))
+
+(defmethod window-visible-p :around ((win tile-window))
+  "All windows in a dynamic frame report visible (regardless of their state
+   slot, which the rest of stumpwm uses for one-visible-per-frame semantics)."
+  (if (window-in-dynamic-frame-p win)
+      t
+      (call-next-method)))
+
+(defun frame-group-by-frame (frame)
+  "Look up the group that owns FRAME. Searches all screens."
+  (dolist (screen *screen-list*)
+    (dolist (group (screen-groups screen))
+      (when (and (typep group 'tile-group)
+                 (find frame (group-frames group)))
+        (return-from frame-group-by-frame group)))))
+
+(defun resync-dynamic-frame (frame &optional (group (and frame (frame-group-by-frame frame))))
+  "Re-run the layout pass for a single dynamic FRAME. Convenience wrapper."
+  (when (and group frame)
+    (sync-frame-windows group frame)))
