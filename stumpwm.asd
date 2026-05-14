@@ -86,7 +86,8 @@
   :components ((:file "package")
                (:file "kmap")
                (:file "pathnames")
-               (:file "mode-line-formatters"))
+               (:file "mode-line-formatters")
+               (:file "dynamic-tile-frame"))
   :perform (test-op (o c)
              (uiop/package:symbol-call "FIASCO" "RUN-TESTS" 'stumpwm-tests)))
 
