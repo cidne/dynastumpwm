@@ -361,3 +361,40 @@
              (typep window 'tile-window)
              (not (typep window 'dynamic-window)))
     (dynamic-mixins-swm:ensure-mix window 'dynamic-window)))
+
+;;;; -- Rank helpers -----------------------------------------------------------
+
+(defun dtf-bump-rank (window delta)
+  "Adjust WINDOW's rank by DELTA, clamping to [1, 5]."
+  (when (typep window 'dynamic-window)
+    (setf (dynamic-window-rank window)
+          (max 1 (min 5 (+ (dynamic-window-rank window) delta))))))
+
+(defun dtf-set-rank (window rank)
+  "Set WINDOW's rank, clamping to [1, 5]."
+  (when (typep window 'dynamic-window)
+    (setf (dynamic-window-rank window) (max 1 (min 5 rank)))))
+
+(defcommand dynamic-frame-promote () ()
+  "Promote the focused window's rank by 1 (cap r5)."
+  (let ((win (group-current-window (current-group))))
+    (when win
+      (dtf-bump-rank win 1)
+      (when (window-in-dynamic-frame-p win)
+        (sync-frame-windows (window-group win) (window-frame win))))))
+
+(defcommand dynamic-frame-demote () ()
+  "Demote the focused window's rank by 1 (floor r1)."
+  (let ((win (group-current-window (current-group))))
+    (when win
+      (dtf-bump-rank win -1)
+      (when (window-in-dynamic-frame-p win)
+        (sync-frame-windows (window-group win) (window-frame win))))))
+
+(defcommand dynamic-frame-set-rank (rank) ((:number "rank (1-5): "))
+  "Set the focused window's rank to RANK (1-5)."
+  (let ((win (group-current-window (current-group))))
+    (when win
+      (dtf-set-rank win rank)
+      (when (window-in-dynamic-frame-p win)
+        (sync-frame-windows (window-group win) (window-frame win))))))
