@@ -305,3 +305,59 @@
   "Re-run the layout pass for a single dynamic FRAME. Convenience wrapper."
   (when (and group frame)
     (sync-frame-windows group frame)))
+
+;;;; -- Commands ------------------------------------------------------------
+
+(defcommand dynamic-frame-toggle () ()
+  "Toggle dynamic-tile-frame mode on the current frame."
+  (let* ((group (current-group))
+         (frame (tile-group-current-frame group)))
+    (unless (typep group 'tile-group)
+      (message "Dynamic frames only work in tile-groups.")
+      (return-from dynamic-frame-toggle))
+    (if (dtf-frame-dynamic-p group frame)
+        (dtf-disable-on-frame group frame)
+        (dtf-enable-on-frame group frame))
+    (sync-frame-windows group frame)))
+
+(defun dtf-enable-on-frame (group frame)
+  "Build a fresh dtf-state for FRAME from its current frame-windows."
+  (let ((state (make-dtf-state))
+        (windows (if *dynamic-frame-promote-hidden-on-enable*
+                     (frame-windows group frame)
+                     (let ((fw (frame-window frame)))
+                       (when fw (list fw))))))
+    (setf (dtf-state-for-frame group frame) state)
+    (let* ((w (frame-width frame))
+           (h (frame-height frame)))
+      (dolist (win windows)
+        ;; Ensure the window is a dynamic-window (has rank slot).
+        (ensure-dynamic-window win)
+        (dtf-insert-window state win w h)))
+    state))
+
+(defun dtf-disable-on-frame (group frame)
+  "Tear down the dtf-state for FRAME. The last-focused leaf's window becomes
+   the frame-window; the rest go iconic (hidden) per standard tile-group
+   semantics. Rank values stay on the windows for re-enable."
+  (let* ((state (dtf-state-for-frame group frame))
+         (focused-id (dtf-state-last-focused-slot-id state))
+         (focused-leaf (and focused-id (dtf-find-leaf-by-id (dtf-state-tree state) focused-id)))
+         (focused-win (when focused-leaf (dtf-leaf-window focused-leaf))))
+    ;; Clear state first so window-visible-p stops returning t for siblings.
+    (setf (dtf-state-for-frame group frame) nil)
+    ;; Pick focused-win as the visible frame-window.
+    (when focused-win
+      (setf (frame-window frame) focused-win))
+    ;; Hide all other windows in the frame.
+    (dolist (win (frame-windows group frame))
+      (unless (eq win focused-win)
+        (hide-window win)))))
+
+(defun ensure-dynamic-window (window)
+  "If WINDOW is a plain tile-window, switch its class to dynamic-window so
+   it has the rank slots. dynamic-mixins handles class permutations cleanly."
+  (when (and window
+             (typep window 'tile-window)
+             (not (typep window 'dynamic-window)))
+    (dynamic-mixins-swm:ensure-mix window 'dynamic-window)))
