@@ -59,3 +59,19 @@
   (zoom-stack nil :type list)
   (last-focused-slot-id nil)
   (next-leaf-id 0 :type integer))
+
+;;;; -- Weight computation --------------------------------------------------
+
+(defun dtf-rank-weight (rank)
+  "Return the weight value for a rank integer 1..5."
+  (declare (type integer rank))
+  (aref *rank-weights* (1- rank)))
+
+(defun dtf-subtree-weight (node &key (rank-accessor #'dynamic-window-rank))
+  "Sum of weights for all leaves in NODE's subtree. RANK-ACCESSOR is the
+   function used to read rank from a window; defaults to dynamic-window-rank
+   for production; tests pass a mock accessor."
+  (etypecase node
+    (dtf-leaf (dtf-rank-weight (funcall rank-accessor (dtf-leaf-window node))))
+    (dtf-split (+ (dtf-subtree-weight (dtf-split-left node) :rank-accessor rank-accessor)
+                  (dtf-subtree-weight (dtf-split-right node) :rank-accessor rank-accessor)))))
