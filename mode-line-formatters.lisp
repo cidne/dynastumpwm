@@ -279,3 +279,15 @@ Scroll `STRING' within the space of `WIDTH' characters, with a step of `DELAY'."
   (let ((scroll (make-string-scroller)))
     (declare (type function scroll))
     `(funcall ,scroll ,string ,width ,delay)))
+
+(add-screen-mode-line-formatter #\Y 'fmt-dynamic-mode-indicator)
+
+(defun fmt-dynamic-mode-indicator (ml)
+  "Show [dyn] when the current frame is in dynamic-tile-frame mode."
+  (declare (ignore ml))
+  (let* ((group (current-group))
+         (frame (and (typep group 'tile-group)
+                     (tile-group-current-frame group))))
+    (if (and frame (dtf-frame-dynamic-p group frame))
+        "[dyn]"
+        "")))
