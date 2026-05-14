@@ -75,3 +75,11 @@
     (dtf-leaf (dtf-rank-weight (funcall rank-accessor (dtf-leaf-window node))))
     (dtf-split (+ (dtf-subtree-weight (dtf-split-left node) :rank-accessor rank-accessor)
                   (dtf-subtree-weight (dtf-split-right node) :rank-accessor rank-accessor)))))
+
+;;;; -- Split-axis decision -------------------------------------------------
+
+(defun dtf-pick-split-axis (width height)
+  "Pick the split axis that produces the most-square children. A wide rect
+   splits vertically (line is vertical); a tall rect splits horizontally
+   (line is horizontal). Ties go to :horizontal for determinism."
+  (if (> width height) :vertical :horizontal))

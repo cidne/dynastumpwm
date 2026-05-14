@@ -45,3 +45,15 @@
                         :left (stumpwm::make-dtf-leaf :id 2 :window w2)
                         :right (stumpwm::make-dtf-leaf :id 3 :window w3)))))
     (is (= 19 (stumpwm::dtf-subtree-weight tree :rank-accessor #'mock-ranked-window-rank)))))
+
+(fiasco:deftest test-pick-split-axis-wide ()
+  ;; Wide rect (200x100): split vertically (line is vertical) so children are side by side.
+  (is (eq :vertical (stumpwm::dtf-pick-split-axis 200 100))))
+
+(fiasco:deftest test-pick-split-axis-tall ()
+  ;; Tall rect (100x200): split horizontally so children are stacked.
+  (is (eq :horizontal (stumpwm::dtf-pick-split-axis 100 200))))
+
+(fiasco:deftest test-pick-split-axis-square ()
+  ;; Tied: deterministic — pick horizontal so identical rects produce identical trees.
+  (is (eq :horizontal (stumpwm::dtf-pick-split-axis 100 100))))
