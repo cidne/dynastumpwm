@@ -479,3 +479,59 @@
             (incf matched)
             (sync-frame-windows (window-group win) (window-frame win))))))
     matched))
+
+;;;; -- Hooks ---------------------------------------------------------------
+
+(defun dtf-on-focus (new old)
+  "When the focused window has an outstanding urgency promotion, decay back
+   to pre-promotion rank."
+  (declare (ignore old))
+  (when (and new
+             (typep new 'dynamic-window)
+             (window-in-dynamic-frame-p new)
+             (dynamic-window-pre-urgent-rank new))
+    (setf (dynamic-window-rank new) (dynamic-window-pre-urgent-rank new)
+          (dynamic-window-pre-urgent-rank new) nil)
+    (sync-frame-windows (window-group new) (window-frame new))))
+
+(defun dtf-on-x11-urgent (window)
+  "Fallback for apps that set X11 urgency hint without going through D-Bus.
+   Binary promotion to r4 if window is in a dynamic frame and hasn't already
+   been promoted via the dunst bridge."
+  (when (and (typep window 'dynamic-window)
+             (window-in-dynamic-frame-p window)
+             (not (dynamic-window-pre-urgent-rank window)))
+    (let ((current (dynamic-window-rank window)))
+      (setf (dynamic-window-pre-urgent-rank window) current
+            (dynamic-window-rank window) (max current 4)))
+    (sync-frame-windows (window-group window) (window-frame window))))
+
+(defun dtf-on-new-window (window)
+  "When a new window is placed in a dynamic frame, insert it into the BSP
+   tree. The *new-window-hook* fires AFTER group-add-window (verified by the
+   feasibility spike), so window-frame is set by the time we see WINDOW."
+  (when (window-in-dynamic-frame-p window)
+    (ensure-dynamic-window window)
+    (let* ((group (window-group window))
+           (frame (window-frame window))
+           (state (dtf-state-for-frame group frame)))
+      ;; If window isn't already in the tree (toggle-enable inserts ahead of
+      ;; time), insert it now.
+      (unless (dtf-find-leaf-by-window (dtf-state-tree state) window)
+        (dtf-insert-window state window (frame-width frame) (frame-height frame)))
+      (sync-frame-windows group frame))))
+
+(defun dtf-on-destroy-window (window)
+  "Remove the window's BSP leaf when it's destroyed."
+  (when (window-in-dynamic-frame-p window)
+    (let* ((group (window-group window))
+           (frame (window-frame window))
+           (state (dtf-state-for-frame group frame)))
+      (dtf-remove-window state window)
+      (sync-frame-windows group frame))))
+
+;; Install hooks on file load.
+(add-hook *focus-window-hook* 'dtf-on-focus)
+(add-hook *urgent-window-hook* 'dtf-on-x11-urgent)
+(add-hook *new-window-hook* 'dtf-on-new-window)
+(add-hook *destroy-window-hook* 'dtf-on-destroy-window)
