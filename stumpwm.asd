@@ -60,6 +60,7 @@
                (:file "wse")
                (:file "dynamic-window")
                (:file "dynamic-group")
+               (:file "dynamic-tile-frame")
                (:file "remap-keys")
                (:file "manual")
                (:file "minor-modes")
