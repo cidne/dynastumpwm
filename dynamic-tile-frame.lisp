@@ -25,3 +25,37 @@
 ;; Commands (§12-15).
 ;; Hooks (§16-18).
 ;; Mode-line (§19).
+
+;;;; -- Tunables ------------------------------------------------------------
+
+(defparameter *rank-weights* #(1 2 4 8 16)
+  "Weight per rank (1..5). Geometric doubling. Indexed by (1- rank).")
+
+(defparameter *dynamic-frame-min-window-size* (cons 120 80)
+  "Minimum (width . height) in pixels for any window in a dynamic frame.
+   Inserts that would force a sibling below this threshold are refused.")
+
+(defparameter *dynamic-frame-promote-hidden-on-enable* t
+  "When enabling dynamic mode on a frame that has hidden windows, promote
+   them all to visible. When nil, only the current frame-window is brought
+   into the tree at enable.")
+
+;;;; -- Structs -------------------------------------------------------------
+
+(defstruct dtf-leaf
+  "A leaf in the BSP tree — one window in one slot."
+  (id 0 :type integer)
+  window)
+
+(defstruct dtf-split
+  "An internal node in the BSP tree — a horizontal or vertical split."
+  (axis :horizontal :type (member :horizontal :vertical))
+  left
+  right)
+
+(defstruct dtf-state
+  "Per-frame dynamic-mode state. Lives in tile-group-dtf-states alist."
+  tree
+  (zoom-stack nil :type list)
+  (last-focused-slot-id nil)
+  (next-leaf-id 0 :type integer))
