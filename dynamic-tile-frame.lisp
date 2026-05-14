@@ -83,3 +83,37 @@
    splits vertically (line is vertical); a tall rect splits horizontally
    (line is horizontal). Ties go to :horizontal for determinism."
   (if (> width height) :vertical :horizontal))
+
+;;;; -- Layout pass ---------------------------------------------------------
+
+(defun dtf-layout (node x y width height &key (rank-accessor #'dynamic-window-rank))
+  "Compute (window x y width height) tuples for every leaf in NODE,
+   given the parent rectangle (X Y WIDTH HEIGHT). Returns a list."
+  (etypecase node
+    (dtf-leaf
+     (list (list (dtf-leaf-window node) x y width height)))
+    (dtf-split
+     (let* ((wl (dtf-subtree-weight (dtf-split-left node)  :rank-accessor rank-accessor))
+            (wr (dtf-subtree-weight (dtf-split-right node) :rank-accessor rank-accessor))
+            (total (+ wl wr)))
+       (ecase (dtf-split-axis node)
+         (:vertical
+          ;; Vertical split line — children left/right.
+          (let* ((left-width (floor (* width wl) total))
+                 (right-width (- width left-width)))
+            (append (dtf-layout (dtf-split-left node)
+                                x y left-width height
+                                :rank-accessor rank-accessor)
+                    (dtf-layout (dtf-split-right node)
+                                (+ x left-width) y right-width height
+                                :rank-accessor rank-accessor))))
+         (:horizontal
+          ;; Horizontal split line — children top/bottom.
+          (let* ((top-height (floor (* height wl) total))
+                 (bottom-height (- height top-height)))
+            (append (dtf-layout (dtf-split-left node)
+                                x y width top-height
+                                :rank-accessor rank-accessor)
+                    (dtf-layout (dtf-split-right node)
+                                x (+ y top-height) width bottom-height
+                                :rank-accessor rank-accessor)))))))))

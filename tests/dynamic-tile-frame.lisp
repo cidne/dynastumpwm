@@ -57,3 +57,49 @@
 (fiasco:deftest test-pick-split-axis-square ()
   ;; Tied: deterministic — pick horizontal so identical rects produce identical trees.
   (is (eq :horizontal (stumpwm::dtf-pick-split-axis 100 100))))
+
+(fiasco:deftest test-layout-single-leaf ()
+  ;; Single leaf fills the whole rect.
+  (let* ((win (make-mock-ranked-window :rank 3))
+         (tree (stumpwm::make-dtf-leaf :id 0 :window win))
+         (result (stumpwm::dtf-layout tree 0 0 200 100
+                                      :rank-accessor #'mock-ranked-window-rank)))
+    (is (= 1 (length result)))
+    (destructuring-bind (w x y dx dy) (first result)
+      (is (eq w win)) (is (= x 0)) (is (= y 0)) (is (= dx 200)) (is (= dy 100)))))
+
+(fiasco:deftest test-layout-2-leaves-vertical-split ()
+  ;; Two leaves split vertically (side by side), equal weights → 50/50.
+  (let* ((w1 (make-mock-ranked-window :rank 3))
+         (w2 (make-mock-ranked-window :rank 3))
+         (tree (stumpwm::make-dtf-split
+                :axis :vertical
+                :left (stumpwm::make-dtf-leaf :id 0 :window w1)
+                :right (stumpwm::make-dtf-leaf :id 1 :window w2)))
+         (result (stumpwm::dtf-layout tree 0 0 200 100
+                                      :rank-accessor #'mock-ranked-window-rank)))
+    (is (= 2 (length result)))
+    (destructuring-bind (_ x1 _y dx _h) (first result)
+      (declare (ignorable _ _y _h))
+      (is (= 0 x1)) (is (= 100 dx)))
+    (destructuring-bind (_ x2 _y dx _h) (second result)
+      (declare (ignorable _ _y _h))
+      (is (= 100 x2)) (is (= 100 dx)))))
+
+(fiasco:deftest test-layout-2-leaves-weighted ()
+  ;; Two leaves split vertically with weights 16:4 → 80% / 20% of width.
+  ;; Width 200 → left gets 160, right gets 40.
+  (let* ((w1 (make-mock-ranked-window :rank 5)) ; w=16
+         (w2 (make-mock-ranked-window :rank 3)) ; w=4
+         (tree (stumpwm::make-dtf-split
+                :axis :vertical
+                :left (stumpwm::make-dtf-leaf :id 0 :window w1)
+                :right (stumpwm::make-dtf-leaf :id 1 :window w2)))
+         (result (stumpwm::dtf-layout tree 0 0 200 100
+                                      :rank-accessor #'mock-ranked-window-rank)))
+    (destructuring-bind (_ _x _y dx _h) (first result)
+      (declare (ignorable _ _x _y _h))
+      (is (= 160 dx)))
+    (destructuring-bind (_ x _y dx _h) (second result)
+      (declare (ignorable _ _y _h))
+      (is (= 160 x)) (is (= 40 dx)))))
