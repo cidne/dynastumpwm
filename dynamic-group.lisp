@@ -82,7 +82,11 @@
 
 (define-swm-class dynamic-window (tile-window)
   ((superfluous :initform nil
-                :accessor superfluous-window-tag)))
+                :accessor superfluous-window-tag)
+   (rank :accessor dynamic-window-rank :initform 3
+         :documentation "Integer 1..5. Used when window's frame is in dynamic mode.")
+   (pre-urgent-rank :accessor dynamic-window-pre-urgent-rank :initform nil
+                    :documentation "Saved rank pre-urgency promotion; restored on focus.")))
 
 (defmethod print-swm-object ((object dynamic-window) stream)
   (format stream "DYNAMIC-WINDOW ~s #x~x" (window-name object) (window-id object)))

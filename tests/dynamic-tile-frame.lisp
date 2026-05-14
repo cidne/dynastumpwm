@@ -141,3 +141,10 @@
     (stumpwm::dtf-insert-window state w1 200 100)
     (stumpwm::dtf-remove-window state w1)
     (is (null (stumpwm::dtf-state-tree state)))))
+
+(fiasco:deftest test-dynamic-window-rank-defaults ()
+  (let ((w (make-instance 'stumpwm::dynamic-window)))
+    (is (= 3 (stumpwm::dynamic-window-rank w)))
+    (is (null (stumpwm::dynamic-window-pre-urgent-rank w)))
+    (setf (stumpwm::dynamic-window-rank w) 5)
+    (is (= 5 (stumpwm::dynamic-window-rank w)))))
