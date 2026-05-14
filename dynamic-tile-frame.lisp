@@ -117,3 +117,96 @@
                     (dtf-layout (dtf-split-right node)
                                 x (+ y top-height) width bottom-height
                                 :rank-accessor rank-accessor)))))))))
+
+;;;; -- BSP mutation --------------------------------------------------------
+
+(defun dtf-fresh-leaf-id (state)
+  "Allocate a fresh leaf id from STATE."
+  (prog1 (dtf-state-next-leaf-id state)
+    (incf (dtf-state-next-leaf-id state))))
+
+(defun dtf-find-leaf-by-window (node window)
+  "Return the dtf-leaf containing WINDOW, or nil."
+  (etypecase node
+    (null nil)
+    (dtf-leaf (when (eq (dtf-leaf-window node) window) node))
+    (dtf-split (or (dtf-find-leaf-by-window (dtf-split-left node) window)
+                   (dtf-find-leaf-by-window (dtf-split-right node) window)))))
+
+(defun dtf-find-leaf-by-id (node id)
+  "Return the dtf-leaf with LEAF-ID, or nil."
+  (etypecase node
+    (null nil)
+    (dtf-leaf (when (= (dtf-leaf-id node) id) node))
+    (dtf-split (or (dtf-find-leaf-by-id (dtf-split-left node) id)
+                   (dtf-find-leaf-by-id (dtf-split-right node) id)))))
+
+(defun dtf-deepest-leaf (node)
+  "Return the deepest leaf in NODE (left-biased), or NODE if it's a leaf."
+  (etypecase node
+    (dtf-leaf node)
+    (dtf-split (dtf-deepest-leaf (dtf-split-left node)))))
+
+(defun dtf-replace-leaf-in-tree (tree target-leaf replacement)
+  "Return a new tree where TARGET-LEAF has been replaced by REPLACEMENT."
+  (etypecase tree
+    (dtf-leaf (if (eq tree target-leaf) replacement tree))
+    (dtf-split
+     (make-dtf-split
+      :axis (dtf-split-axis tree)
+      :left (dtf-replace-leaf-in-tree (dtf-split-left tree) target-leaf replacement)
+      :right (dtf-replace-leaf-in-tree (dtf-split-right tree) target-leaf replacement)))))
+
+(defun dtf-insert-window (state window frame-width frame-height)
+  "Insert WINDOW into STATE's tree. FRAME-WIDTH/HEIGHT is the parent frame's
+   pixel rect, used for split-axis decisions. Sets STATE's last-focused-slot-id
+   to the new leaf's id."
+  (let ((new-leaf (make-dtf-leaf :id (dtf-fresh-leaf-id state) :window window)))
+    (cond
+      ;; Empty tree: new window becomes root.
+      ((null (dtf-state-tree state))
+       (setf (dtf-state-tree state) new-leaf))
+      (t
+       (let* ((target (or (and (dtf-state-last-focused-slot-id state)
+                               (dtf-find-leaf-by-id (dtf-state-tree state)
+                                                    (dtf-state-last-focused-slot-id state)))
+                          (dtf-deepest-leaf (dtf-state-tree state))))
+              (axis (dtf-pick-split-axis frame-width frame-height))
+              (new-split (make-dtf-split
+                          :axis axis
+                          :left target
+                          :right new-leaf)))
+         (setf (dtf-state-tree state)
+               (dtf-replace-leaf-in-tree (dtf-state-tree state) target new-split)))))
+    (setf (dtf-state-last-focused-slot-id state) (dtf-leaf-id new-leaf))
+    new-leaf))
+
+(defun dtf-remove-leaf-from-tree (tree target-leaf)
+  "Return a new tree with TARGET-LEAF removed: its sibling reclaims the
+   parent's space. Returns nil if removing the last leaf."
+  (etypecase tree
+    (dtf-leaf (if (eq tree target-leaf) nil tree))
+    (dtf-split
+     (let ((left (dtf-split-left tree))
+           (right (dtf-split-right tree)))
+       (cond
+         ;; Target IS one of the immediate children → collapse to the other.
+         ((eq left target-leaf) right)
+         ((eq right target-leaf) left)
+         ;; Recurse.
+         (t (make-dtf-split
+             :axis (dtf-split-axis tree)
+             :left (dtf-remove-leaf-from-tree left target-leaf)
+             :right (dtf-remove-leaf-from-tree right target-leaf))))))))
+
+(defun dtf-remove-window (state window)
+  "Remove WINDOW from STATE's tree. If WINDOW isn't present, no-op."
+  (let ((target (dtf-find-leaf-by-window (dtf-state-tree state) window)))
+    (when target
+      (setf (dtf-state-tree state)
+            (dtf-remove-leaf-from-tree (dtf-state-tree state) target))
+      ;; If we removed the focused leaf, clear the focus pointer.
+      (when (eql (dtf-state-last-focused-slot-id state) (dtf-leaf-id target))
+        (setf (dtf-state-last-focused-slot-id state)
+              (when (dtf-state-tree state)
+                (dtf-leaf-id (dtf-deepest-leaf (dtf-state-tree state)))))))))
