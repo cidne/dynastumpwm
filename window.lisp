@@ -831,6 +831,15 @@ needed."
     (netwm-set-allowed-actions window)
     (let ((placement-data (place-window screen window)))
       (apply 'group-add-window (window-group window) window placement-data)
+      ;; If the placement rule requested :dynamic t, enable dynamic-tile mode
+      ;; on the destination frame.
+      (when (and placement-data (getf placement-data :dynamic))
+        (let ((group (window-group window))
+              (frame (window-frame window)))
+          (when (and frame (typep group 'tile-group)
+                     (not (dtf-frame-dynamic-p group frame)))
+            (dtf-enable-on-frame group frame)
+            (sync-frame-windows group frame))))
       ;; If the placement rule matched then either the window's group
       ;; is the current group or the rule's :lock attribute was
       ;; on. Either way the window's group should become the current

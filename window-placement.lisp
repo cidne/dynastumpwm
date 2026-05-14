@@ -93,7 +93,7 @@
   (let ((match (rule-matching-window window)))
     (if match
         (destructuring-bind (group-name frame raise lock
-                             &key create restore &allow-other-keys)
+                             &key create restore dynamic &allow-other-keys)
             match
           (declare (ignore lock))
           (let ((group (find-group screen group-name)))
@@ -109,7 +109,8 @@
                            (if (or (eq frame :float) (typep group 'float-group))
                                frame
                                (frame-by-number group frame))
-                           raise))
+                           raise
+                           (list :dynamic dynamic)))
                   (create
                    (let ((new-group (add-group (current-screen) group-name))
                          (restore-file (if (stringp create)
@@ -126,13 +127,15 @@
                              (if (or (eq frame :float) (typep new-group 'float-group))
                                  frame
                                  (frame-by-number new-group frame))
-                             raise)))
+                             raise
+                             (list :dynamic dynamic))))
                   ((not group-name)
                    (values (current-group)
                            (if (or (eq frame :float) (typep (current-group) 'float-group))
                                frame
                                (frame-by-number (current-group) frame))
-                           raise))
+                           raise
+                           (list :dynamic dynamic)))
                   (t (message "^B^1*Error placing window, group \"^b~a^B\" does not exist." group-name)
                      (values)))))
         (values))))
@@ -182,8 +185,9 @@ housekeeping."
     (assign-window window group (if *processing-existing-windows* :head :tail))
     ;; if we're using the placement group, then return the extra data.
     (when (eq group placement-group)
-      (list :frame (second placement)
-            :raise (third placement)))))
+      (append (list :frame (second placement)
+                    :raise (third placement))
+              (fourth placement)))))
 
 (defun pick-preferred-frame (window)
   (let* ((group (window-group window))
