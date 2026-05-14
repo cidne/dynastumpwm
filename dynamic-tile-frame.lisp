@@ -438,3 +438,44 @@
       (dtf-set-rank win rank)
       (when (window-in-dynamic-frame-p win)
         (sync-frame-windows (window-group win) (window-frame win))))))
+
+;;;; -- Urgency promotion ---------------------------------------------------
+
+(defun dtf-class-matches-p (window-class pattern)
+  "Case-insensitive substring match. Either argument nil → no match."
+  (and window-class pattern
+       (search (string-downcase pattern)
+               (string-downcase window-class))))
+
+(defun dtf-apply-urgency-promotion (window urgency)
+  "Promote WINDOW's rank per URGENCY (:low :normal :critical). Save
+   pre-promotion rank exactly once until cleared."
+  (let ((current (dynamic-window-rank window)))
+    (unless (dynamic-window-pre-urgent-rank window)
+      (setf (dynamic-window-pre-urgent-rank window) current))
+    (setf (dynamic-window-rank window)
+          (ecase urgency
+            (:low      (min 5 (1+ current)))
+            (:normal   (min 5 (+ 2 current)))
+            (:critical 5)))))
+
+(defcommand dynamic-frame-mark-urgent-by-class (class-pattern urgency)
+    ((:string "class: ") (:string "urgency: "))
+  "Promote any window in a dynamic frame whose WM_CLASS matches CLASS-PATTERN
+   (case-insensitive substring) by URGENCY (\"low\" / \"normal\" / \"critical\").
+   Called by the dunst→stumpish bridge."
+  (let ((urgency-kw (intern (string-upcase urgency) :keyword))
+        (matched 0))
+    (unless (member urgency-kw '(:low :normal :critical))
+      (message "Unknown urgency: ~A" urgency)
+      (return-from dynamic-frame-mark-urgent-by-class 0))
+    (dolist (group (screen-groups (current-screen)))
+      (when (typep group 'tile-group)
+        (dolist (win (group-windows group))
+          (when (and (typep win 'dynamic-window)
+                     (window-in-dynamic-frame-p win)
+                     (dtf-class-matches-p (window-class win) class-pattern))
+            (dtf-apply-urgency-promotion win urgency-kw)
+            (incf matched)
+            (sync-frame-windows (window-group win) (window-frame win))))))
+    matched))
