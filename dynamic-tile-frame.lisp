@@ -391,6 +391,46 @@
       (when (window-in-dynamic-frame-p win)
         (sync-frame-windows (window-group win) (window-frame win))))))
 
+(defun dtf-zoom-push (state focused-window)
+  "Push current tree onto zoom-stack; replace tree with single-leaf of FOCUSED-WINDOW."
+  (push (cons (dtf-state-tree state) focused-window) (dtf-state-zoom-stack state))
+  (let* ((leaf (dtf-find-leaf-by-window (dtf-state-tree state) focused-window))
+         (leaf-id (if leaf (dtf-leaf-id leaf) (dtf-fresh-leaf-id state))))
+    (setf (dtf-state-tree state)
+          (make-dtf-leaf :id leaf-id :window focused-window))))
+
+(defun dtf-zoom-pop (state)
+  "Pop the zoom-stack: restore the prior tree."
+  (let ((entry (pop (dtf-state-zoom-stack state))))
+    (when entry
+      (setf (dtf-state-tree state) (car entry))
+      t)))
+
+(defcommand dynamic-frame-zoom-toggle () ()
+  "Zoom the focused window to fill the dynamic frame; toggle to restore."
+  (let* ((group (current-group))
+         (frame (tile-group-current-frame group))
+         (state (dtf-state-for-frame group frame))
+         (focused (group-current-window group)))
+    (unless state
+      (message "Not in a dynamic frame.")
+      (return-from dynamic-frame-zoom-toggle))
+    (if (dtf-state-zoom-stack state)
+        ;; Currently zoomed → pop, re-show siblings.
+        (progn
+          (dtf-zoom-pop state)
+          (dolist (win (frame-windows group frame))
+            (when (window-hidden-p win)
+              (unhide-window win)))
+          (sync-frame-windows group frame))
+        ;; Not zoomed → push, hide siblings.
+        (when focused
+          (dtf-zoom-push state focused)
+          (dolist (win (frame-windows group frame))
+            (unless (eq win focused)
+              (hide-window win)))
+          (sync-frame-windows group frame)))))
+
 (defcommand dynamic-frame-set-rank (rank) ((:number "rank (1-5): "))
   "Set the focused window's rank to RANK (1-5)."
   (let ((win (group-current-window (current-group))))
