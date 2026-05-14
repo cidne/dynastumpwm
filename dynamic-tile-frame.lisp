@@ -237,3 +237,32 @@
     (and (typep group 'tile-group)
          frame
          (dtf-frame-dynamic-p group frame))))
+
+;;;; -- CLOS overrides ------------------------------------------------------
+
+(defmethod geometry-hints :around ((win tile-window))
+  "When WIN is in a dynamic frame, return the BSP-leaf rect instead of the
+   whole-frame rect. Otherwise delegate to the primary method."
+  (let ((group (window-group win))
+        (frame (window-frame win)))
+    (if (and (typep group 'tile-group)
+             frame
+             (dtf-frame-dynamic-p group frame))
+        (let* ((state (dtf-state-for-frame group frame))
+               (placements (dtf-layout (dtf-state-tree state)
+                                       (frame-display-x group frame)
+                                       (frame-display-y group frame)
+                                       (frame-display-width group frame)
+                                       (frame-display-height group frame))))
+          (let ((my-placement (find win placements :key #'first)))
+            (if my-placement
+                (destructuring-bind (_ x y w h) my-placement
+                  (declare (ignore _))
+                  ;; geometry-hints returns: x y wx wy width height border stick
+                  ;; wx,wy are window-relative within parent — 0,0 for full-fill.
+                  ;; stick = t tells maximize-window to use (window-width win),
+                  ;; not the frame's width — exactly what we want.
+                  (values x y 0 0 w h 0 t))
+                ;; Window not in tree — fall through to default behavior.
+                (call-next-method))))
+        (call-next-method))))
