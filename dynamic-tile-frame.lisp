@@ -210,3 +210,30 @@
         (setf (dtf-state-last-focused-slot-id state)
               (when (dtf-state-tree state)
                 (dtf-leaf-id (dtf-deepest-leaf (dtf-state-tree state)))))))))
+
+;;;; -- tile-group state access ---------------------------------------------
+
+(defun dtf-state-for-frame (group frame)
+  "Return the dtf-state for FRAME in GROUP, or nil if frame is not dynamic."
+  (cdr (assoc (frame-number frame) (tile-group-dtf-states group))))
+
+(defun dtf-frame-dynamic-p (group frame)
+  "T if FRAME in GROUP is in dynamic mode."
+  (not (null (dtf-state-for-frame group frame))))
+
+(defun (setf dtf-state-for-frame) (state group frame)
+  "Set/replace the dtf-state for FRAME in GROUP. STATE nil removes."
+  (let ((key (frame-number frame)))
+    (setf (tile-group-dtf-states group)
+          (remove key (tile-group-dtf-states group) :key #'car))
+    (when state
+      (push (cons key state) (tile-group-dtf-states group)))
+    state))
+
+(defun window-in-dynamic-frame-p (window)
+  "T if WINDOW is in a dynamic-mode frame."
+  (let ((group (window-group window))
+        (frame (window-frame window)))
+    (and (typep group 'tile-group)
+         frame
+         (dtf-frame-dynamic-p group frame))))

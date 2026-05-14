@@ -29,7 +29,12 @@
 (define-swm-class tile-group (group)
   ((frame-tree :accessor tile-group-frame-tree)
    (last-frame :initform nil :accessor tile-group-last-frame)
-   (current-frame :accessor tile-group-current-frame)))
+   (current-frame :accessor tile-group-current-frame)
+   (dynamic-tile-frame-states
+    :accessor tile-group-dtf-states
+    :initform nil
+    :documentation "Alist of (frame-number . dtf-state) for frames in this group
+                    currently in dynamic-tile-frame mode.")))
 
 (defmethod print-swm-object ((object tile-group) stream)
   (write-string "TILE-" stream)
